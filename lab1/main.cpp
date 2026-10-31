@@ -182,36 +182,72 @@ int findRandomBirthday(const string& msg, string& msg1, string& msg2, string& co
     }
 }
 
+vector<string> generateMessages(const string& msg, int count) {
+    static random_device rd;
+    static mt19937 gen(rd());
+
+    const string symbols =
+        "abcdefghijklmnopqrstuvwxyz"
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        "0123456789";
+
+    uniform_int_distribution<int> dist(0, static_cast<int>(symbols.size()) - 1);
+
+    vector<string> messages;
+
+    for (int i = 0; i < count; i++) {
+        string newMsg = msg + " ";
+
+        for (int j = 0; j < 5; j++) {
+            newMsg += symbols[dist(gen)];
+        }
+
+        messages.push_back(newMsg);
+    }
+
+    return messages;
+}
+
 int main() {
+    const int RUNS = 100;
+    const bool RUN_STATISTICS = false;
+
+
     ifstream inputFile("input.txt");
+
+    if (!inputFile.is_open()) {
+        cerr << "Cannot open input.txt" << endl;
+        return 1;
+    }
 
     string msg;
     getline(inputFile, msg);
-    string bMsg = msg + " birthday";
-
     inputFile.close();
 
+    string bMsg = msg + " birthday";
+
     string hash = getHash(msg);
+    string tr = get16BitHash(hash);
 
     string bHash = getHash(bMsg);
     string bTr = get32BitHash(bHash);
-
-    string tr = get16BitHash(hash);
 
     ofstream preimageFile("pr.txt");
 
     int num = findPreimage(msg, preimageFile);
 
-    preimageFile.close();;
+    preimageFile.close();
 
-    string randomMsg;
-    int randomCounter = findRandom(msg, randomMsg);
+    string randomMsgFound;
+    int randomCounter = findRandom(msg, randomMsgFound);
 
     string msg1, msg2, colHash;
-    int birthdayCounter = findBirthday(bMsg, msg1, msg2, colHash);
+
+    int birthdayCounter = findBirthday(bMsg, msg1, msg2, colHash );
 
     string rMsg1, rMsg2, rColHash;
-    int randomBirthdayCounter = findRandomBirthday(bMsg, rMsg1, rMsg2, rColHash);
+
+    int randomBirthdayCounter = findRandomBirthday(bMsg, rMsg1, rMsg2, rColHash );
 
     ofstream outputFile("results.txt");
 
@@ -230,30 +266,106 @@ int main() {
 
     outputFile << "Sequential preimage attack:" << endl;
     outputFile << "Found number: " << num << endl;
+    outputFile << "Found message: " << msg + to_string(num) << endl;
+    outputFile << "Found hash: "<< getHash(msg + to_string(num)) << endl;
     outputFile << "Attempts: " << num << endl;
 
     outputFile << endl;
 
     outputFile << "Random preimage attack:" << endl;
-    outputFile << "Attempts: " << randomCounter << endl;
+    outputFile << "Found message: " << randomMsgFound << endl;
+    outputFile << "Found hash: " << getHash(randomMsgFound) << endl;
+    outputFile << "Attempts: "<< randomCounter << endl;
 
     outputFile << endl;
 
     outputFile << "Sequential birthday attack:" << endl;
     outputFile << "Message 1: " << msg1 << endl;
-    outputFile << "Message 2: " << msg2 << endl;
+    outputFile << "Message 2: "<< msg2 << endl;
     outputFile << "32-bit hash: " << colHash << endl;
-    outputFile << "Attempts: " << birthdayCounter << endl;
+    outputFile << "Attempts: "<< birthdayCounter << endl;
 
     outputFile << endl;
+
     outputFile << "Random birthday attack:" << endl;
     outputFile << "Message 1: " << rMsg1 << endl;
-    outputFile << "Message 2: " << rMsg2 << endl;
-    outputFile << "32-bit hash: " << rColHash << endl;
-    outputFile << "Attempts: " << randomBirthdayCounter << endl;
+    outputFile << "Message 2: "<< rMsg2 << endl;
+    outputFile << "32-bit hash: "<< rColHash << endl;
+    outputFile << "Attempts: "<< randomBirthdayCounter << endl;
 
     outputFile.close();
 
+    if (RUN_STATISTICS) {
+        vector<string> preimageMessages = generateMessages(msg, RUNS);
+
+        vector<string> birthdayMessages =  generateMessages(bMsg, RUNS);
+
+        ofstream seqPreimageFile("preimage_sequential.csv");
+
+        seqPreimageFile << "Run,Messages" << endl;
+
+        for (int i = 0; i < RUNS; i++) {
+            int attempts = findPreimageAttempts(preimageMessages[i] );
+
+            seqPreimageFile << i + 1 << "," << attempts << endl;
+            cout << "Sequential preimage: " << i + 1 << "/" << RUNS << endl;
+        }
+
+        seqPreimageFile.close();
+
+        ofstream randomPreimageFile("random_preimage.csv");
+
+        randomPreimageFile << "Run,Messages" << endl;
+
+        for (int i = 0; i < RUNS; i++) {
+            string foundMsg;
+
+            int attempts = findRandom(preimageMessages[i], foundMsg);
+
+            randomPreimageFile << i + 1 << "," << attempts << endl;
+
+            cout << "Random preimage: " << i + 1 << "/" << RUNS << endl;
+        }
+
+        randomPreimageFile.close();
+
+        ofstream seqBirthdayFile("sequential_birthday.csv");
+
+        seqBirthdayFile << "Run,Messages" << endl;
+
+        for (int i = 0; i < RUNS; i++) {
+
+            string collisionMsg1;
+            string collisionMsg2;
+            string collisionHash;
+
+            int attempts = findBirthday(birthdayMessages[i], collisionMsg1, collisionMsg2, collisionHash);
+
+            seqBirthdayFile << i + 1 << "," << attempts << endl;
+            cout << "Sequential birthday: " << i + 1 << "/" << RUNS << endl;
+        }
+
+        seqBirthdayFile.close();
+
+        ofstream randomBirthdayFile("random_birthday.csv");
+
+        randomBirthdayFile
+            << "Run,Messages" << endl;
+
+        for (int i = 0; i < RUNS; i++) {
+
+            string collisionMsg1;
+            string collisionMsg2;
+            string collisionHash;
+
+            int attempts = findRandomBirthday(birthdayMessages[i], collisionMsg1, collisionMsg2, collisionHash);
+
+            randomBirthdayFile << i + 1 << "," << attempts << endl;
+            cout << "Random birthday: "  << i + 1 << "/" << RUNS << endl;
+        }
+
+        randomBirthdayFile.close();
+    }
 
     return 0;
 }
